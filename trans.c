@@ -22,6 +22,62 @@ int is_transpose(int M, int N, int A[N][M], int B[M][N]);
 char transpose_submit_desc[] = "Transpose submission";
 void transpose_submit(int M, int N, int A[N][M], int B[M][N])
 {
+    int i, j, r, c;
+    int a0, a1, a2, a3, a4, a5, a6, a7;
+
+    if (M == 32 && N == 32) {
+        for (i = 0; i < N; i += 8)
+            for (j = 0; j < M; j += 8)
+                for (r = i; r < i + 8; ++r) {
+                    /* Read the complete cache line before writing B. */
+                    a0 = A[r][j];     a1 = A[r][j + 1];
+                    a2 = A[r][j + 2]; a3 = A[r][j + 3];
+                    a4 = A[r][j + 4]; a5 = A[r][j + 5];
+                    a6 = A[r][j + 6]; a7 = A[r][j + 7];
+                    B[j][r] = a0;     B[j + 1][r] = a1;
+                    B[j + 2][r] = a2; B[j + 3][r] = a3;
+                    B[j + 4][r] = a4; B[j + 5][r] = a5;
+                    B[j + 6][r] = a6; B[j + 7][r] = a7;
+                }
+    } else if (M == 64 && N == 64) {
+        for (i = 0; i < N; i += 8)
+            for (j = 0; j < M; j += 8) {
+                for (r = i; r < i + 4; ++r) {
+                    a0 = A[r][j];     a1 = A[r][j + 1];
+                    a2 = A[r][j + 2]; a3 = A[r][j + 3];
+                    a4 = A[r][j + 4]; a5 = A[r][j + 5];
+                    a6 = A[r][j + 6]; a7 = A[r][j + 7];
+                    B[j][r] = a0;     B[j + 1][r] = a1;
+                    B[j + 2][r] = a2; B[j + 3][r] = a3;
+                    /* Stage the upper-right quadrant in B's upper rows. */
+                    B[j][r + 4] = a4;     B[j + 1][r + 4] = a5;
+                    B[j + 2][r + 4] = a6; B[j + 3][r + 4] = a7;
+                }
+                for (c = j; c < j + 4; ++c) {
+                    a0 = B[c][i + 4]; a1 = B[c][i + 5];
+                    a2 = B[c][i + 6]; a3 = B[c][i + 7];
+                    a4 = A[i + 4][c]; a5 = A[i + 5][c];
+                    a6 = A[i + 6][c]; a7 = A[i + 7][c];
+                    B[c][i + 4] = a4; B[c][i + 5] = a5;
+                    B[c][i + 6] = a6; B[c][i + 7] = a7;
+                    B[c + 4][i] = a0;     B[c + 4][i + 1] = a1;
+                    B[c + 4][i + 2] = a2; B[c + 4][i + 3] = a3;
+                }
+                for (r = i + 4; r < i + 8; ++r) {
+                    a0 = A[r][j + 4]; a1 = A[r][j + 5];
+                    a2 = A[r][j + 6]; a3 = A[r][j + 7];
+                    B[j + 4][r] = a0; B[j + 5][r] = a1;
+                    B[j + 6][r] = a2; B[j + 7][r] = a3;
+                }
+            }
+    } else {
+        /* Bounded tiles also handle rectangular matrices and edge tiles. */
+        for (i = 0; i < N; i += 17)
+            for (j = 0; j < M; j += 17)
+                for (r = i; r < i + 17 && r < N; ++r)
+                    for (c = j; c < j + 17 && c < M; ++c)
+                        B[c][r] = A[r][c];
+    }
 }
 
 /*

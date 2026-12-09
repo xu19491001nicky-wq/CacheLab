@@ -1,0 +1,32 @@
+name: CacheLab official tests
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Valgrind
+        run: sudo apt-get update && sudo apt-get install -y valgrind
+      - name: Build without warnings
+        run: make clean && make
+      - name: Run official grading driver
+        run: |
+          set -o pipefail
+          python3 driver.py -i 24300750011 -A | tee evaluation.txt
+          python3 -c 'import json; from pathlib import Path; r=json.loads(Path("evaluation.txt").read_text().splitlines()[-1]); assert r["scores"]["Autograded"] == 110, r'
+      - name: Exercise Bonus boundary configurations
+        run: |
+          ./test-solver -c 3,1,1,LRU,0
+          ./test-solver -c 7,9,16,LRU,1
+          ./test-solver -c 7,9,16,FIFO,0
+          ./test-solver -c 3,1,2,RANDOM,1
+          ./test-solver -c 7,9,16,RANDOM,0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cachelab-evaluation
+          path: evaluation.txt
